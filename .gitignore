@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environment
+.venv/
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment / secrets
+.env
+*.env.local
+
+# Project specific
+*.ico
+icon_normal.ico
+icon_warn.ico
+icon_error.ico
+error.log
+
+# Developer scripts
+启动.bat
+启动-调试.bat
+创建快捷方式.vbs
+创建快捷方式.ps1
+创建快捷方式.bat
+转图标.py
