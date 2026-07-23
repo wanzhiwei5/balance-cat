@@ -111,6 +111,22 @@ class SettingsPage(QFrame):
             f"QCheckBox::indicator:checked:hover {{ background: {th.accent}cc; }}"
             f"QCheckBox::indicator:unchecked:hover {{ background: #666; }}"
         )
+        self._key_combo.setStyleSheet(
+            f"QComboBox {{ font-size: 12px; padding: 6px 10px; border-radius: 6px; "
+            f"background: {th.bg0}; color: {th.text}; border: 1px solid {th.border}; }}"
+            "QComboBox::drop-down {{ border: none; padding-right: 4px; }}"
+            "QComboBox::down-arrow {{ image: none; }}"
+            f"QComboBox QAbstractItemView {{ background: {th.bg0}; "
+            f"color: {th.text}; selection-background-color: {th.accent}33; "
+            f"selection-color: {th.text}; border: 1px solid {th.border}; "
+            f"outline: none; }}"
+            f"QComboBox QAbstractItemView::item {{ padding: 4px 8px; "
+            f"color: {th.text}; background: {th.bg0}; }}"
+            f"QComboBox QAbstractItemView::item:selected {{ "
+            f"background: {th.accent}44; color: {th.text}; }}"
+            f"QComboBox QAbstractItemView::item:hover {{ "
+            f"background: {th.accent}22; color: {th.text}; }}"
+        )
 
     def _build(self):
         lo = QVBoxLayout(self)
@@ -374,7 +390,7 @@ class DataPanel(QFrame):
         self._th: Theme = DAY if theme_name == "day" else NIGHT
 
         self.setWindowTitle("余额小猫")
-        self.setWindowFlags(Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint | Qt.Tool)
+        self.setWindowFlags(Qt.FramelessWindowHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setFixedSize(380, 480)
         self.setGraphicsEffect(_glow(28, "#00000060"))

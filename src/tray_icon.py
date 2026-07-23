@@ -76,8 +76,8 @@ class TrayIcon(QSystemTrayIcon):
         # 菜单信息行
         self._info_action.setText(f"余额 {bal_str} ─ {status}")
 
-    def set_error_state(self):
+    def set_error_state(self, reason: str = "连接错误"):
         """API 不可用 / 未配置."""
         self.setIcon(icon_error())
-        self.setToolTip("余额小猫\n状态: 连接错误")
-        self._info_action.setText("连接错误")
+        self.setToolTip(f"余额小猫\n状态: {reason}")
+        self._info_action.setText(reason)

@@ -57,7 +57,7 @@ class DeepSeekWatcher:
         api_key = load_api_key()
         if not api_key:
             if not self._open_settings():
-                self._tray.set_error_state()
+                self._tray.set_error_state("未配置 API Key")
                 self._tray.show()
                 return
         self._init_api()
@@ -100,7 +100,7 @@ class DeepSeekWatcher:
             logger.info(f"刷新 — ¥{bal.total_balance:.2f} (当日: ¥{today_used:.2f})")
         except ApiError as e:
             logger.error(f"API [{e.status_code}]: {e.message}")
-            self._tray.set_error_state()
+            self._tray.set_error_state("API 请求失败")
             if self._panel_shown:
                 self._chart.refresh()
                 self._panel._chart_total.setText(f"合计 ¥{self._chart.total:.2f}")
@@ -110,7 +110,7 @@ class DeepSeekWatcher:
                 )
         except Exception as e:
             logger.error(f"刷新失败: {e}", exc_info=True)
-            self._tray.set_error_state()
+            self._tray.set_error_state("网络异常")
             if self._panel_shown:
                 self._chart.refresh()
                 self._panel._chart_total.setText(f"合计 ¥{self._chart.total:.2f}")
