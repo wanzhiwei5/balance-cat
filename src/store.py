@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import json
 from dataclasses import dataclass, asdict, field
 from datetime import datetime, date, timedelta
@@ -186,6 +187,31 @@ class DataStore:
                     self._events = [ConsumptionEvent(**e) for e in raw]
                 else:
                     self._model_usage = {k: ModelUsage(**v) for k, v in raw.items()}
+
+    def export_to_csv(self, path: str | Path):
+        """导出消耗事件和余额快照到 CSV 文件."""
+        import csv
+        with open(path, 'w', newline='', encoding='utf-8-sig') as f:
+            w = csv.writer(f)
+            w.writerow(['余额小猫 - 数据导出'])
+            w.writerow(['导出时间', datetime.now().isoformat()])
+            w.writerow(['当前余额', f'¥{self.get_last_balance():.2f}'])
+            w.writerow([])
+            w.writerow(['--- 消耗记录 ---'])
+            if self._events:
+                w.writerow(['时间', '消耗金额', '消耗后余额'])
+                for e in reversed(self._events):
+                    w.writerow([e.timestamp, f'¥{e.amount:.2f}', f'¥{e.balance_after:.2f}'])
+            else:
+                w.writerow(['暂无消耗记录'])
+            w.writerow([])
+            w.writerow(['--- 余额快照 ---'])
+            if self._snapshots:
+                w.writerow(['时间', '总余额', '货币'])
+                for s in self._snapshots:
+                    w.writerow([s.timestamp, f'¥{s.total_balance:.2f}', s.currency])
+            else:
+                w.writerow(['暂无快照数据'])
 
     def _save(self):
         self._snapshots_path.write_text(

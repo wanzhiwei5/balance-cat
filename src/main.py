@@ -7,7 +7,8 @@ import logging
 from datetime import datetime
 from typing import Optional
 
-from PySide6.QtCore import QCoreApplication, QTimer
+from PySide6.QtCore import QCoreApplication, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from .api import ApiClient, ApiError
@@ -44,6 +45,10 @@ class DeepSeekWatcher:
         self._tray.show_action.triggered.connect(lambda: self._on_tray_activated(QSystemTrayIcon.Trigger))
         self._tray.settings_action.triggered.connect(self._open_settings)
         self._tray.refresh_action.triggered.connect(self._force_refresh)
+        self._tray.export_action.triggered.connect(self._on_export_data)
+        self._tray.topup_action.triggered.connect(
+            lambda: QDesktopServices.openUrl(QUrl("https://platform.deepseek.com/top_up"))
+        )
         self._tray.quit_action.triggered.connect(self._quit)
         self._panel.refresh_clicked.connect(self._force_refresh)
         self._panel.theme_changed.connect(self._on_theme_changed)
@@ -150,6 +155,16 @@ class DeepSeekWatcher:
         th = NIGHT if name == "night" else DAY
         self._chart.apply_theme(th)
         logger.info(f"主题: {th.label}")
+
+    def _on_export_data(self):
+        from PySide6.QtWidgets import QFileDialog
+        from .dialogs import msg_info
+        path, _ = QFileDialog.getSaveFileName(
+            None, "导出数据", "余额小猫_导出.csv", "CSV 文件 (*.csv)"
+        )
+        if path:
+            self._store.export_to_csv(path)
+            msg_info(None, "导出成功", f"数据已导出到:\n{path}")
 
     def _quit(self):
         if self._api:

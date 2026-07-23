@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -20,21 +21,123 @@ KEY_API_KEY = "api_key"
 KEY_TOKEN = "token"
 
 
-def load_api_key() -> str:
+CONFIG_FILE = Path.home() / ".deepseek-watcher" / "config.json"
+
+
+def _read_config() -> dict:
     try:
-        return keyring.get_password(SERVICE_NAME, KEY_API_KEY) or ""
+        return json.loads(CONFIG_FILE.read_text("utf-8"))
+    except Exception:
+        return {}
+
+
+def _write_config(cfg: dict):
+    CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG_FILE.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), "utf-8")
+
+
+def list_api_keys() -> list[dict]:
+    """返回 [{id, name}, ...]."""
+    _migrate_old_key()
+    cfg = _read_config()
+    return cfg.get("api_keys", [{"id": "default", "name": "默认 Key"}])
+
+
+def get_active_key_id() -> str:
+    _migrate_old_key()
+    cfg = _read_config()
+    keys = cfg.get("api_keys", [])
+    active = cfg.get("active_key", "")
+    if active and any(k["id"] == active for k in keys):
+        return active
+    return keys[0]["id"] if keys else "default"
+
+
+def set_active_key_id(key_id: str):
+    cfg = _read_config()
+    cfg["active_key"] = key_id
+    _write_config(cfg)
+
+
+def add_api_key(key_id: str, name: str, key: str):
+    """添加一个 API Key 并存入 keyring."""
+    cfg = _read_config()
+    keys = cfg.get("api_keys", [])
+    # 替换同 id 或追加
+    for i, k in enumerate(keys):
+        if k["id"] == key_id:
+            keys[i]["name"] = name
+            break
+    else:
+        keys.append({"id": key_id, "name": name})
+    cfg["api_keys"] = keys
+    _write_config(cfg)
+    keyring.set_password(SERVICE_NAME, key_id, key)
+
+
+def remove_api_key(key_id: str):
+    """删除指定 API Key."""
+    cfg = _read_config()
+    keys = cfg.get("api_keys", [])
+    cfg["api_keys"] = [k for k in keys if k["id"] != key_id]
+    # 如果删除了活跃 key，切到第一个
+    if cfg.get("active_key") == key_id:
+        remaining = cfg["api_keys"]
+        cfg["active_key"] = remaining[0]["id"] if remaining else ""
+    _write_config(cfg)
+    try:
+        keyring.delete_password(SERVICE_NAME, key_id)
+    except Exception:
+        pass
+
+
+def _migrate_old_key():
+    """将旧版单 key (api_key) 迁移到新版多 key 系统."""
+    try:
+        old_key = keyring.get_password(SERVICE_NAME, "api_key")
+    except Exception:
+        old_key = None
+    if not old_key:
+        return
+    cfg = _read_config()
+    keys = cfg.get("api_keys", [])
+    if any(k["id"] == "default" for k in keys):
+        return
+    try:
+        existing = keyring.get_password(SERVICE_NAME, "default")
+    except Exception:
+        existing = None
+    if existing:
+        return
+    if not keys:
+        cfg["api_keys"] = [{"id": "default", "name": "默认 Key"}]
+        cfg["active_key"] = "default"
+        _write_config(cfg)
+    keyring.set_password(SERVICE_NAME, "default", old_key)
+    try:
+        keyring.delete_password(SERVICE_NAME, "api_key")
+    except Exception:
+        pass
+
+
+def load_api_key(key_id: str | None = None) -> str:
+    """加载指定 Key 的密钥；不指定则加载当前活跃 Key."""
+    _migrate_old_key()
+    if key_id is None:
+        key_id = get_active_key_id()
+    try:
+        return keyring.get_password(SERVICE_NAME, key_id) or ""
     except Exception:
         return ""
 
 
-def save_api_key(key: str):
-    if key:
-        keyring.set_password(SERVICE_NAME, KEY_API_KEY, key)
-    else:
-        try:
-            keyring.delete_password(SERVICE_NAME, KEY_API_KEY)
-        except Exception:
-            pass
+def save_api_key(key: str, key_id: str | None = None, name: str | None = None):
+    """保存 API Key（兼容旧版单 key 调用）."""
+    if key_id is None:
+        key_id = "default"
+    if name is None:
+        name = "默认 Key"
+    add_api_key(key_id, name, key)
 
 
 def load_token() -> str:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import httpx
 
 BASE_URL = "https://api.deepseek.com"
+TOPUP_URL = "https://platform.deepseek.com/top_up"
 
 # ── 模型定价（每 1M tokens，单位 USD） ──────────────────────────────
 PRICING = {

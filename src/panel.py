@@ -9,17 +9,17 @@ from pathlib import Path
 import qtawesome as qta
 import keyring
 
-from PySide6.QtCore import Qt, Signal, QPoint, QRectF, QTimer
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QLinearGradient, QBrush, QPen
+from PySide6.QtCore import Qt, Signal, QPoint, QRectF, QTimer, QUrl
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QLinearGradient, QBrush, QPen, QDesktopServices
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+    QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
     QStackedWidget, QVBoxLayout, QWidget, QGraphicsDropShadowEffect,
     QScrollArea, QApplication,
 )
 
 from .store import DataStore
 from .themes import NIGHT, DAY, Theme
-from .dialogs import msg_warning, msg_info, msg_critical
+from .dialogs import msg_warning, msg_info, msg_critical, msg_ask
 
 SERVICE_NAME = "deepseek-watcher"
 CONFIG_FILE = Path.home() / ".deepseek-watcher" / "config.json"
@@ -103,10 +103,6 @@ class SettingsPage(QFrame):
 
     def _apply_theme(self):
         th = self._th
-        self._key_input.setStyleSheet(
-            f"QLineEdit {{ font-size: 13px; padding: 8px 12px; background: {th.bg0}; "
-            f"color: {th.text}; border: 1px solid {th.border}; border-radius: 8px; }}"
-        )
         self._auto_cb.setStyleSheet(
             f"QCheckBox {{ font-size: 13px; color: {th.text}; spacing: 10px; }}"
             f"QCheckBox::indicator {{ width: 42px; height: 22px; border-radius: 11px; "
@@ -156,36 +152,43 @@ class SettingsPage(QFrame):
 
         # API Key
         cl.addWidget(self._section_title("🔑  API Key"))
-        cl.addWidget(self._desc("用于获取 DeepSeek API 的全部调用和数据。"))
-        kl = QHBoxLayout()
-        api_label = QLabel("API Key:")
-        api_label.setStyleSheet("font-size: 12px; color: #888; border: none;")
-        kl.addWidget(api_label)
-        cl.addLayout(kl)
-        self._key_input = QLineEdit()
-        self._key_input.setPlaceholderText("sk-...")
-        self._key_input.setEchoMode(QLineEdit.Password)
-        self._key_input.setStyleSheet("QLineEdit { font-size: 13px; padding: 8px 12px; background: #121212; color: #E0E0E0; border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; }")
-        try:
-            self._key_input.setText(keyring.get_password(SERVICE_NAME, "api_key") or "")
-        except Exception:
-            pass
-        cl.addWidget(self._key_input)
+        cl.addWidget(self._desc("管理多个 DeepSeek API Key，切换活跃 Key。"))
 
-        btn_row = QHBoxLayout()
-        save_btn = QPushButton("验证并保存")
-        save_btn.setStyleSheet("QPushButton { padding: 6px 16px; background: #2979FF; color: white; border: none; border-radius: 6px; font-weight: 600; }")
-        save_btn.clicked.connect(self._save_key)
-        btn_row.addWidget(save_btn)
-        self._key_status = QLabel("未配置")
-        self._key_status.setStyleSheet("font-size: 11px; color: #888; border: none;")
-        btn_row.addWidget(self._key_status)
-        clear_btn = QPushButton("清空 Key")
-        clear_btn.setStyleSheet("QPushButton { padding: 6px 16px; background: transparent; color: #888; border: 1px solid #333; border-radius: 6px; }")
-        clear_btn.clicked.connect(self._clear_key)
-        btn_row.addWidget(clear_btn)
-        btn_row.addStretch()
-        cl.addLayout(btn_row)
+        key_row = QHBoxLayout()
+        self._key_combo = QComboBox()
+        self._key_combo.setStyleSheet(
+            "QComboBox { font-size: 12px; padding: 4px 8px; border-radius: 6px; "
+            f"background: #121212; color: #E0E0E0; border: 1px solid rgba(255,255,255,0.06);; }}"
+            "QComboBox::drop-down { border: none; }"
+            "QComboBox::down-arrow { image: none; }"
+        )
+        self._key_combo.currentIndexChanged.connect(self._on_key_combo_changed)
+        key_row.addWidget(self._key_combo, 1)
+
+        set_active_btn = QPushButton("设为活跃")
+        set_active_btn.setStyleSheet("QPushButton { padding: 4px 10px; background: #2979FF; color: white; border: none; border-radius: 6px; font-size: 11px; }")
+        set_active_btn.clicked.connect(self._on_set_active_key)
+        key_row.addWidget(set_active_btn)
+        cl.addLayout(key_row)
+
+        self._active_label = QLabel()
+        self._active_label.setStyleSheet("font-size: 11px; color: #00E676; border: none;")
+        cl.addWidget(self._active_label)
+
+        add_btn = QPushButton("+ 添加 Key")
+        add_btn.setStyleSheet("QPushButton { padding: 4px 12px; background: transparent; color: #2979FF; border: 1px solid #2979FF; border-radius: 6px; font-size: 11px; } QPushButton:hover { background: rgba(41,121,255,0.1); }")
+        add_btn.clicked.connect(self._on_add_key)
+        del_btn = QPushButton("删除 Key")
+        del_btn.setStyleSheet("QPushButton { padding: 4px 12px; background: transparent; color: #EF4444; border: 1px solid #EF4444; border-radius: 6px; font-size: 11px; } QPushButton:hover { background: rgba(239,68,68,0.1); }")
+        del_btn.clicked.connect(self._on_delete_key)
+        key_btn_row = QHBoxLayout()
+        key_btn_row.addWidget(add_btn)
+        key_btn_row.addWidget(del_btn)
+        key_btn_row.addStretch()
+        cl.addLayout(key_btn_row)
+
+        # 刷新 Key 列表
+        self._refresh_key_list()
 
         # 开机自启
         cl.addWidget(self._section_title("🚀  开机自启"))
@@ -223,13 +226,6 @@ class SettingsPage(QFrame):
         scroll.setWidget(content)
         lo.addWidget(scroll)
 
-        try:
-            if keyring.get_password(SERVICE_NAME, "api_key"):
-                self._key_status.setText("✅ 已配置")
-                self._key_status.setStyleSheet("font-size: 11px; color: #00E676; border: none;")
-        except Exception:
-            pass
-
     def _section_title(self, text: str) -> QLabel:
         l = QLabel(text)
         l.setStyleSheet("font-size: 15px; font-weight: 700; color: #E0E0E0; border: none;")
@@ -241,27 +237,100 @@ class SettingsPage(QFrame):
         l.setStyleSheet("font-size: 11px; color: #888; border: none;")
         return l
 
-    def _save_key(self):
-        key = self._key_input.text().strip()
-        if not key:
-            msg_warning(self, "提示", "请输入 API Key")
-            return
-        try:
-            keyring.set_password(SERVICE_NAME, "api_key", key)
-            self._key_status.setText("✅ 已配置")
-            self._key_status.setStyleSheet("font-size: 11px; color: #00E676; border: none;")
-            msg_info(self, "成功", "API Key 已保存")
-        except Exception as e:
-            msg_critical(self, "错误", f"保存失败: {e}")
+    def _refresh_key_list(self):
+        from .config_dialog import list_api_keys, get_active_key_id
+        self._key_combo.blockSignals(True)
+        self._key_combo.clear()
+        self._key_ids = []
+        keys = list_api_keys()
+        active = get_active_key_id()
+        for k in keys:
+            self._key_combo.addItem(k["name"])
+            self._key_ids.append(k["id"])
+        # 选中活跃 key
+        for i, kid in enumerate(self._key_ids):
+            if kid == active:
+                self._key_combo.setCurrentIndex(i)
+                break
+        self._key_combo.blockSignals(False)
+        self._update_active_label()
 
-    def _clear_key(self):
-        try:
-            keyring.delete_password(SERVICE_NAME, "api_key")
-        except Exception:
-            pass
-        self._key_input.clear()
-        self._key_status.setText("未配置")
-        self._key_status.setStyleSheet("font-size: 11px; color: #888; border: none;")
+    def _update_active_label(self):
+        from .config_dialog import get_active_key_id, list_api_keys
+        active = get_active_key_id()
+        keys = list_api_keys()
+        name = next((k["name"] for k in keys if k["id"] == active), active)
+        self._active_label.setText(f"● 当前活跃: {name}")
+
+    def _on_key_combo_changed(self, idx: int):
+        pass  # 只是展示，不自动切换
+
+    def _on_set_active_key(self):
+        from .config_dialog import set_active_key_id
+        idx = self._key_combo.currentIndex()
+        if 0 <= idx < len(self._key_ids):
+            set_active_key_id(self._key_ids[idx])
+            self._update_active_label()
+            msg_info(self, "已切换", f"活跃 Key 已切换至: {self._key_combo.currentText()}")
+
+    def _on_add_key(self):
+        from PySide6.QtWidgets import QDialog, QVBoxLayout, QLabel, QLineEdit, QHBoxLayout, QPushButton
+        from .config_dialog import add_api_key
+        dlg = QDialog(self)
+        dlg.setWindowTitle("添加 API Key")
+        dlg.setFixedSize(400, 200)
+        dlg.setStyleSheet("QDialog { background: #1E1E1E; color: #E0E0E0; }")
+        lo = QVBoxLayout(dlg)
+        lo.setSpacing(10)
+        name_inp = QLineEdit()
+        name_inp.setPlaceholderText("Key 名称 (如: 主账号)")
+        name_inp.setStyleSheet("QLineEdit { padding: 6px 10px; background: #121212; color: #E0E0E0; border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; }")
+        lo.addWidget(QLabel("名称:"))
+        lo.addWidget(name_inp)
+        key_inp = QLineEdit()
+        key_inp.setPlaceholderText("sk-...")
+        key_inp.setEchoMode(QLineEdit.Password)
+        key_inp.setStyleSheet("QLineEdit { padding: 6px 10px; background: #121212; color: #E0E0E0; border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; }")
+        lo.addWidget(QLabel("API Key:"))
+        lo.addWidget(key_inp)
+        btn_row = QHBoxLayout()
+        cancel_btn = QPushButton("取消")
+        cancel_btn.setStyleSheet("QPushButton { padding: 6px 16px; border: 1px solid #333; border-radius: 6px; color: #888; }")
+        cancel_btn.clicked.connect(dlg.reject)
+        ok_btn = QPushButton("添加")
+        ok_btn.setStyleSheet("QPushButton { padding: 6px 16px; background: #2979FF; color: white; border: none; border-radius: 6px; }")
+        ok_btn.clicked.connect(dlg.accept)
+        btn_row.addStretch()
+        btn_row.addWidget(cancel_btn)
+        btn_row.addWidget(ok_btn)
+        lo.addLayout(btn_row)
+        if dlg.exec() == QDialog.Accepted:
+            name = name_inp.text().strip()
+            key = key_inp.text().strip()
+            if not name or not key:
+                msg_warning(self, "提示", "名称和 Key 不能为空")
+                return
+            key_id = name.lower().replace(" ", "_")
+            add_api_key(key_id, name, key)
+            self._refresh_key_list()
+            msg_info(self, "成功", f'Key "{name}" 已添加')
+
+    def _on_delete_key(self):
+        from .config_dialog import remove_api_key, list_api_keys
+        idx = self._key_combo.currentIndex()
+        if idx < 0 or idx >= len(self._key_ids):
+            return
+        key_id = self._key_ids[idx]
+        name = self._key_combo.currentText()
+        keys = list_api_keys()
+        if len(keys) <= 1:
+            msg_warning(self, "提示", "至少保留一个 Key")
+            return
+        confirm = msg_ask(self, "确认删除", f'确定要删除 Key "{name}" 吗？')
+        if confirm:
+            remove_api_key(key_id)
+            self._refresh_key_list()
+            msg_info(self, "已删除", f'Key "{name}" 已删除')
 
     def _on_autostart_toggle(self, checked: int):
         try:
@@ -404,7 +473,7 @@ class DataPanel(QFrame):
 
     def _rerender_events(self):
         th = self._th
-        evts = self._store.get_recent_events(20)
+        evts = self._store.get_recent_events(30)
         if not evts:
             self._elabel.setText(
                 f'<div style="color:{th.light};font-size:11px;text-align:center;'
@@ -460,6 +529,20 @@ class DataPanel(QFrame):
         self._refresh_btn.clicked.connect(self._on_refresh_click)
         tl.addWidget(self._refresh_btn)
 
+        # 充值跳转按钮
+        self._topup_btn = QPushButton()
+        self._topup_btn.setIcon(qta.icon("fa5s.shopping-cart", color="#888"))
+        self._topup_btn.setFixedSize(32, 32)
+        self._topup_btn.setToolTip("前往充值")
+        self._topup_btn.setStyleSheet(
+            "QPushButton { border: none; border-radius: 16px; background: transparent; }"
+            "QPushButton:hover { background: rgba(255,255,255,0.1); }"
+        )
+        self._topup_btn.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl("https://platform.deepseek.com/top_up"))
+        )
+        tl.addWidget(self._topup_btn)
+
         # 主题切换按钮
         self._theme_btn = QPushButton()
         self._theme_btn.setIcon(qta.icon("fa5s.sun", color="#888"))
@@ -471,6 +554,18 @@ class DataPanel(QFrame):
         )
         self._theme_btn.clicked.connect(self._toggle_theme)
         tl.addWidget(self._theme_btn)
+
+        # 导出数据按钮
+        self._export_btn = QPushButton()
+        self._export_btn.setIcon(qta.icon("fa5s.download", color="#888"))
+        self._export_btn.setFixedSize(32, 32)
+        self._export_btn.setToolTip("导出数据")
+        self._export_btn.setStyleSheet(
+            "QPushButton { border: none; border-radius: 16px; background: transparent; }"
+            "QPushButton:hover { background: rgba(255,255,255,0.1); }"
+        )
+        self._export_btn.clicked.connect(self._on_export)
+        tl.addWidget(self._export_btn)
 
         for icon_name, tip, cb in [
             ("fa5s.cog", "设置", self._show_settings),
@@ -676,6 +771,16 @@ class DataPanel(QFrame):
         self._stack.setCurrentIndex(1)
 
     # ── 数据更新 ──────────────────────────────────────────────
+
+    def _on_export(self):
+        """导出消耗数据到 CSV."""
+        path, _ = QFileDialog.getSaveFileName(
+            self, "导出数据", "余额小猫_导出.csv", "CSV 文件 (*.csv)"
+        )
+        if path:
+            self._store.export_to_csv(path)
+            from .dialogs import msg_info
+            msg_info(self, "导出成功", f"数据已导出到:\n{path}")
 
     def update_display(self, balance: float, currency: str, is_available: bool,
                        error_msg: str = ""):

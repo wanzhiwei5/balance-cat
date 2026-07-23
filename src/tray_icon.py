@@ -36,6 +36,12 @@ class TrayIcon(QSystemTrayIcon):
         self.settings_action = QAction("设置")
         menu.addAction(self.settings_action)
 
+        self.export_action = QAction("📥 导出数据")
+        menu.addAction(self.export_action)
+
+        self.topup_action = QAction("💰 前往充值")
+        menu.addAction(self.topup_action)
+
         menu.addSeparator()
 
         self.quit_action = QAction("退出")
@@ -49,7 +55,7 @@ class TrayIcon(QSystemTrayIcon):
         if not is_available:
             self.setIcon(icon_warn())
             status = "余额不足"
-        elif balance is not None and balance < 10:
+        elif balance is not None and balance < 5:
             self.setIcon(icon_warn())
             status = "余额偏低"
         else:
